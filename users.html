@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>users — betterhomes</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root {
+    --slate: #1F343F; --denim: #2C537A; --powder: #7BA0B2;
+    --sand: #D9B9A0; --mist: #EDE8E4; --white: #fff;
+    --ok: #3E7C59; --warn: #B4552D;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--mist); color: var(--slate); font-family: var(--font-epic, "Segoe UI", sans-serif); font-size: 15px; }
+  h1, h2 { font-family: var(--font-serif, Georgia, serif); font-weight: 400; margin: 0; }
+  button { font-family: inherit; font-size: 14px; border: none; border-radius: 3px; padding: 9px 16px; cursor: pointer; background: var(--slate); color: var(--white); }
+  button.ghost { background: transparent; color: var(--slate); border: 1px solid var(--slate); }
+  button.small { padding: 5px 10px; font-size: 13px; }
+  button.danger { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  input, select { font-family: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #c9c2ba; border-radius: 3px; background: var(--white); color: var(--slate); width: 100%; }
+  label { display: block; font-size: 12px; color: var(--denim); margin: 12px 0 4px; }
+  header { background: var(--slate); color: var(--white); padding: 18px 28px; display: flex; align-items: baseline; gap: 24px; }
+  header .wordmark { font-family: var(--font-serif, Georgia, serif); font-size: 26px; letter-spacing: 0.5px; }
+  header .sub { font-size: 13px; color: var(--sand); }
+  header .right { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 13px; }
+  main { padding: 24px 28px; max-width: 760px; margin: 0 auto; }
+  .card { background: var(--white); border-radius: 4px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(31,52,63,0.08); }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 9px 10px; border-bottom: 1px solid #efeae4; vertical-align: middle; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+  .pill.on { background: #e2ede6; color: var(--ok); }
+  .pill.neutral { background: var(--mist); color: var(--denim); }
+  .pill.warn { background: #f6e6dd; color: var(--warn); }
+  .row { display: grid; grid-template-columns: 1fr 180px auto; gap: 0 12px; align-items: end; }
+  .muted { color: var(--powder); font-size: 13px; }
+  .note { background: var(--mist); border-radius: 3px; padding: 10px 14px; font-size: 13px; color: var(--denim); margin-top: 14px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--slate); color: var(--white); padding: 10px 22px; border-radius: 3px; font-size: 14px; display: none; }
+  #login { max-width: 380px; margin: 12vh auto; padding: 0 16px; }
+
+  /* ---------- phones ---------- */
+  @media (max-width: 640px) {
+    .row { grid-template-columns: 1fr; }
+    #add-btn { width: 100%; margin-top: 12px; }
+    input, select { font-size: 16px; padding: 12px; }
+    button { font-size: 16px; padding: 13px 18px; }
+    button.small { font-size: 13px; padding: 6px 10px; }
+    header { padding: 14px 16px; flex-wrap: wrap; row-gap: 4px; }
+    header .wordmark { font-size: 22px; }
+    main { padding: 16px; }
+    .card { padding: 16px; }
+    #login { margin: 8vh auto; }
+    #rows tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 12px 0; border-bottom: 1px solid #efeae4; }
+    #rows td { display: block; padding: 0; border: none; }
+    #rows td:nth-child(1) { grid-column: 1; grid-row: 1; word-break: break-all; }
+    #rows td:nth-child(2) { grid-column: 2; grid-row: 1; justify-self: end; }
+    #rows td:nth-child(3) { grid-column: 1; grid-row: 2; }
+    #rows td:nth-child(4) { grid-column: 2; grid-row: 2; justify-self: end; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ====================== LOGIN ====================== -->
+<div id="login">
+  <div class="card">
+    <h1 style="font-size:28px;">users</h1>
+    <p class="muted">betterhomes — manage who can use the leaderboard tools</p>
+    <label>Email</label><input id="login-email" type="email" autocomplete="username">
+    <label>Password</label><input id="login-pass" type="password" autocomplete="current-password">
+    <div style="margin-top:18px;"><button id="login-btn" style="width:100%;">Sign in</button></div>
+    <p id="login-err" style="color:var(--warn); font-size:13px;"></p>
+  </div>
+</div>
+
+<!-- ====================== APP ====================== -->
+<div id="app" style="display:none;">
+  <header>
+    <span class="wordmark">betterhomes</span>
+    <span class="sub">users</span>
+    <div class="right">
+      <span id="who"></span>
+      <button class="ghost small" style="border-color:var(--sand); color:var(--sand);" id="signout">Sign out</button>
+    </div>
+  </header>
+  <main>
+    <div id="admin-area">
+    <div class="card">
+      <h2 style="font-size:22px; margin-bottom:6px;">Give someone access</h2>
+      <p class="muted" style="margin-top:0;">
+        <strong>Admins</strong> can use admin.html (brokers, media, celebration approvals, this page).
+        <strong>Managers</strong> can only use celebrate.html to send celebrations to the screens.
+      </p>
+      <div class="row">
+        <div><label>Email</label><input id="add-email" type="email" placeholder="name@bhomes.com" autocomplete="off"></div>
+        <div><label>Role</label>
+          <select id="add-role">
+            <option value="manager">Manager</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div><button id="add-btn">Add</button></div>
+      </div>
+      <div class="note">
+        This grants the role and creates their login. You'll be shown a one-time temporary password to pass on —
+        they sign in with it and can change it on this page.
+      </div>
+      <div id="temp-box" class="card" style="display:none; margin:14px 0 0; border:1px solid var(--sand); box-shadow:none;">
+        <div style="font-size:13px; color:var(--denim);">Temporary password for <strong id="temp-email"></strong> — shown once, copy it now:</div>
+        <div style="display:flex; gap:10px; align-items:center; margin-top:8px;">
+          <code id="temp-pass" style="font-size:20px; letter-spacing:1px; background:var(--mist); padding:8px 14px; border-radius:3px;"></code>
+          <button class="ghost small" id="temp-copy">Copy</button>
+          <button class="ghost small" id="temp-close">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:20px; margin-bottom:6px;">Who has access</h2>
+      <table><tbody id="rows"></tbody></table>
+    </div>
+    </div><!-- /admin-area -->
+
+    <div class="card">
+      <h2 style="font-size:20px; margin-bottom:6px;">Change my password</h2>
+      <div class="row" style="grid-template-columns:1fr 1fr auto;">
+        <div><label>New password</label><input id="pw1" type="password" autocomplete="new-password"></div>
+        <div><label>Repeat</label><input id="pw2" type="password" autocomplete="new-password"></div>
+        <div><button id="pw-btn" class="ghost">Update</button></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+/* ================= CONFIG — same project as admin.html ================= */
+const SUPABASE_URL = "https://xbjzvtnpbyadolkexsvq.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhianp2dG5wYnlhZG9sa2V4c3ZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5MjMyNjksImV4cCI6MjEwNDQ5OTI2OX0.ieFmzlAuRcNyJdtIo44zj1p0ksyEDMcZ5GsLJxovGJw";
+/* ======================================================================= */
+
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = (id) => document.getElementById(id);
+const toast = (m) => { const t = $("toast"); t.textContent = m; t.style.display = "block"; setTimeout(() => t.style.display = "none", 2600); };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const table = (role) => role === "admin" ? "admin_emails" : "manager_emails";
+let me = "";
+
+/* ---------------- auth ---------------- */
+$("login-btn").onclick = async () => {
+  $("login-err").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("login-email").value.trim(), password: $("login-pass").value });
+  if (error) { $("login-err").textContent = error.message; return; }
+  start();
+};
+$("login-pass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("login-btn").click(); });
+$("signout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+sb.auth.getSession().then(({ data }) => { if (data.session) start(); });
+
+async function start() {
+  const { data: { user } } = await sb.auth.getUser();
+  me = (user.email || "").toLowerCase();
+  $("who").textContent = user.email;
+  $("login").style.display = "none";
+  $("app").style.display = "block";
+  loadDirectory();
+}
+
+/* ---------------- directory ---------------- */
+async function loadDirectory() {
+  const { data, error } = await sb.rpc("role_directory");
+  if (error || !data || !data.length) {
+    // RLS / the function return nothing for non-admins — say so plainly.
+    $("admin-area").innerHTML =
+      `<div class="card"><h2 style="font-size:20px;">No access</h2>
+       <p class="muted">Only admins can manage users. You can still change your password below.</p></div>`;
+    return;
+  }
+  $("rows").innerHTML = data.map(r => {
+    const isMe = r.email.toLowerCase() === me;
+    const account = r.has_account
+      ? `<span class="pill on">has login</span>`
+      : `<span class="pill warn">no login yet</span>`;
+    const seen = r.last_sign_in_at
+      ? `last seen ${new Date(r.last_sign_in_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+      : "";
+    return `
+    <tr>
+      <td><strong>${esc(r.email)}</strong>${isMe ? ` <span class="muted">(you)</span>` : ""}</td>
+      <td><span class="pill ${r.role === "admin" ? "neutral" : "on"}">${r.role}</span></td>
+      <td>${account} <span class="muted" style="font-size:12px;">${seen}</span></td>
+      <td style="text-align:right; white-space:nowrap;">
+        <button class="ghost small" data-switch="${esc(r.email)}" data-from="${r.role}">Make ${r.role === "admin" ? "manager" : "admin"}</button>
+        <button class="danger small" data-remove="${esc(r.email)}" data-role="${r.role}" ${isMe ? "disabled title='You cannot remove yourself'" : ""}>Remove</button>
+      </td>
+    </tr>`;
+  }).join("");
+}
+
+$("rows").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button"); if (!btn || btn.disabled) return;
+  if (btn.dataset.remove) {
+    const email = btn.dataset.remove, role = btn.dataset.role;
+    if (!confirm(`Remove ${role} access for ${email}?`)) return;
+    btn.disabled = true;
+    const { error } = await sb.from(table(role)).delete().eq("email", email);
+    if (error) { toast(error.message); btn.disabled = false; return; }
+    toast("Access removed");
+    loadDirectory();
+  }
+  if (btn.dataset.switch) {
+    const email = btn.dataset.switch, from = btn.dataset.from, to = from === "admin" ? "manager" : "admin";
+    if (!confirm(`Change ${email} from ${from} to ${to}?`)) return;
+    btn.disabled = true;
+    const ins = await sb.from(table(to)).insert({ email });
+    if (ins.error && ins.error.code !== "23505") { toast(ins.error.message); btn.disabled = false; return; }
+    const del = await sb.from(table(from)).delete().eq("email", email);
+    if (del.error) { toast(del.error.message); btn.disabled = false; return; }
+    toast(`Now a ${to}`);
+    loadDirectory();
+  }
+});
+
+/* ---------------- add (edge function: grants role + creates login) ---------------- */
+$("add-btn").onclick = async () => {
+  const email = $("add-email").value.trim().toLowerCase();
+  const role = $("add-role").value;
+  if (!email) { toast("Enter an email"); return; }
+  $("add-btn").disabled = true;
+  const { data, error } = await sb.functions.invoke("add-user", { body: { email, role } });
+  $("add-btn").disabled = false;
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context?.json(); if (j?.error) msg = j.error; } catch {}
+    toast(msg); return;
+  }
+  if (data?.error) { toast(data.error); return; }
+  $("add-email").value = "";
+  if (data.created) {
+    $("temp-email").textContent = email;
+    $("temp-pass").textContent = data.temp_password;
+    $("temp-box").style.display = "block";
+    toast(`Added ${email} as ${role}`);
+  } else {
+    toast(`${email} already had a login — now a ${role}`);
+  }
+  loadDirectory();
+};
+$("temp-copy").onclick = async () => { await navigator.clipboard.writeText($("temp-pass").textContent); toast("Copied"); };
+$("temp-close").onclick = () => { $("temp-box").style.display = "none"; $("temp-pass").textContent = ""; };
+
+/* ---------------- change own password ---------------- */
+$("pw-btn").onclick = async () => {
+  const a = $("pw1").value, b = $("pw2").value;
+  if (a.length < 8) { toast("Use at least 8 characters"); return; }
+  if (a !== b) { toast("Passwords don't match"); return; }
+  $("pw-btn").disabled = true;
+  const { error } = await sb.auth.updateUser({ password: a });
+  $("pw-btn").disabled = false;
+  if (error) { toast(error.message); return; }
+  $("pw1").value = ""; $("pw2").value = "";
+  toast("Password updated");
+};
+$("add-email").addEventListener("keydown", (e) => { if (e.key === "Enter") $("add-btn").click(); });
+</script>
+</body>
+</html>
