@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>my leaderboard images — betterhomes</title>
+<title>check your ranking — betterhomes</title>
 <link rel="stylesheet" href="fonts.css">
 <style>
   :root {
@@ -42,22 +42,37 @@
   .person input { padding: 6px 8px; font-size: 13px; }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--slate); color: var(--white); padding: 10px 22px; border-radius: 3px; font-size: 14px; display: none; z-index: 10; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } .preview-card { position: static; } }
+  .ac { position: relative; }
+  .ac input { padding-right: 34px; cursor: pointer; }
+  .ac::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border-right: 2px solid var(--slate); border-bottom: 2px solid var(--slate); transform: rotate(45deg); pointer-events: none; }
+  .ac-list button.current { font-weight: 600; }
+  .ac-list { position: absolute; left: 0; right: 0; top: 100%; background: var(--white); border: 1px solid #c9c2ba; border-top: none; border-radius: 0 0 3px 3px; max-height: 264px; overflow-y: auto; z-index: 5; display: none; box-shadow: 0 6px 14px rgba(31,52,63,0.12); }
+  .ac-list button { display: block; width: 100%; text-align: left; background: none; color: var(--slate); border-radius: 0; padding: 11px 12px; font-size: 15px; }
+  .ac-list button:hover, .ac-list button.first { background: var(--mist); }
+  .rank-btn { display: flex; justify-content: space-between; align-items: baseline; width: 100%; background: var(--white); color: var(--slate); border: 1px solid #c9c2ba; margin-top: 6px; padding: 10px 14px; text-align: left; }
+  .rank-btn b { font-family: var(--font-serif, Georgia, serif); font-weight: 400; font-size: 20px; }
+  .rank-btn.active { background: var(--slate); color: var(--white); border-color: var(--slate); }
+  .rank-btn.active b { color: var(--sand); }
 </style>
 </head>
 <body>
 <header>
   <span class="wordmark">betterhomes</span>
-  <span class="sub">my leaderboard images</span>
+  <span class="sub">check your ranking</span>
 </header>
 <main id="main">
   <div>
     <div class="card">
-      <h2>Your image</h2>
+      <h2>Check your ranking</h2>
+      <label for="f-name">Your name</label>
+      <div class="ac">
+        <input id="f-name" type="text" role="combobox" aria-expanded="false" aria-controls="ac-list" autocomplete="off" spellcheck="false" placeholder="Select or type your name…">
+        <div class="ac-list" id="ac-list"></div>
+      </div>
       <label>Month</label><input id="f-month" type="month">
-      <label>Board</label><select id="f-board"></select>
-      <div id="box-me"><label>Broker</label><select id="f-me"></select></div>
-      <label class="toggle" id="box-value"><input type="checkbox" id="f-showvalue"> <span id="lbl-value">Show the value</span></label>
-      <label>Size</label>
+      <div id="ranks"></div>
+      <label class="toggle" id="box-value" style="display:none;"><input type="checkbox" id="f-showvalue"> <span id="lbl-value">Show the value</span></label>
+      <label>Image size</label>
       <select id="f-size">
         <option value="square">Square 1080 × 1080 — feed post</option>
         <option value="portrait">Portrait 1080 × 1350 — tall feed post</option>
@@ -165,40 +180,90 @@ function valueFor(e, board) {
 }
 const VALUE_LABEL = { rank_by_value: "Show the deal value", rank_by_commission: "Show the commission value", rank_by_deals: "Show the number of deals", rank_by_activity: "Show the count" };
 
-let entries = [], boardSeq = 0;
-async function loadBoard() {
-  const seq = ++boardSeq, board = BOARDS[Number($("f-board").value)], keep = $("f-me").value;
-  const [start, end] = monthBounds($("f-month").value);
-  $("lbl-value").textContent = VALUE_LABEL[board.metric];
+/* All eight boards are loaded for the month, so a broker finds their name
+   whichever board they are on and sees every ranking they hold. */
+let boardsData = [], brokerList = [], me = null, boardIdx = 0, loadSeq = 0;
+async function loadMonth() {
+  const seq = ++loadSeq, [start, end] = monthBounds($("f-month").value);
   $("status").textContent = "Loading…";
-  let data;
-  try {
-    data = board.source === "activity"
-      ? await rpc("activity_leaderboard", { p_start: start, p_end: end, p_type: board.activity_type, p_lead_type: null })
-      : await rpc("leaderboard", { p_start: start, p_end: end, p_date_field: board.date_field, p_deal_type: board.deal_type || null });
-  } catch (e) { if (seq === boardSeq) { toast("Could not load the board — try again in a moment"); $("status").textContent = ""; } return; }
-  if (seq !== boardSeq) return;
-  const rows = (data || []).slice().sort((a, b) => a[board.metric] - b[board.metric]);
-  entries = rows.map((r, i) => ({
-    rank: i + 1, id: r.broker_id, name: (r.name || "").trim(), sub: r.designation || r.branch_name || "",
-    branch: r.branch_name || "", value: valueFor(r, board), ...photoUrls(r),
-  }));
-  const byName = entries.slice().sort((a, b) => a.name.localeCompare(b.name));
-  $("f-me").innerHTML = byName.length
-    ? byName.map(e => `<option value="${e.id}">${esc(e.name)} — rank ${e.rank}</option>`).join("")
-    : `<option value="">No results for this board and month</option>`;
-  if (keep && entries.some(e => String(e.id) === keep)) $("f-me").value = keep;   // stay on the same broker across boards
-  render();
+  const res = await Promise.allSettled(BOARDS.map(b => b.source === "activity"
+    ? rpc("activity_leaderboard", { p_start: start, p_end: end, p_type: b.activity_type, p_lead_type: null })
+    : rpc("leaderboard", { p_start: start, p_end: end, p_date_field: b.date_field, p_deal_type: b.deal_type || null })));
+  if (seq !== loadSeq) return;
+  if (res.every(r => r.status === "rejected")) toast("Could not load the rankings — try again in a moment");
+  boardsData = res.map((r, i) => {
+    const board = BOARDS[i], rows = (r.status === "fulfilled" && Array.isArray(r.value) ? r.value : []).slice().sort((a, b) => a[board.metric] - b[board.metric]);
+    return rows.map((x, k) => ({
+      rank: k + 1, id: x.broker_id, name: (x.name || "").trim(), sub: x.designation || x.branch_name || "",
+      branch: x.branch_name || "", value: valueFor(x, board), ...photoUrls(x),
+    }));
+  });
+  const seen = new Map();
+  boardsData.flat().forEach(e => { if (!seen.has(e.id)) seen.set(e.id, { id: e.id, name: e.name }); });
+  brokerList = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
+  $("status").textContent = "";
+  renderRanks(); render();
+}
+const myEntry = (i) => me ? (boardsData[i] || []).find(e => e.id === me.id) : null;
+
+/* ---------------- name search ---------------- */
+// searchable dropdown: opening it lists everyone on the boards this month, typing filters the list
+let acIdx = 0;
+function openList(filter) {
+  const q = filter ? $("f-name").value.trim().toLowerCase() : "", box = $("ac-list");
+  const hits = q ? brokerList.filter(p => p.name.toLowerCase().includes(q)) : brokerList;
+  acIdx = Math.max(0, me && !q ? hits.findIndex(p => p.id === me.id) : 0);
+  box.innerHTML = hits.length
+    ? hits.map((p, i) => `<button type="button" role="option" data-id="${p.id}" class="${i === acIdx ? "first" : ""}${me && p.id === me.id ? " current" : ""}">${esc(p.name)}</button>`).join("")
+    : `<div class="muted" style="padding:11px 12px;">${brokerList.length ? "No one by that name is on the boards this month." : "No results for this month yet."}</div>`;
+  box.style.display = "block"; $("f-name").setAttribute("aria-expanded", "true");
+  box.querySelectorAll("button").forEach(b => b.onmousedown = (ev) => { ev.preventDefault(); pick(Number(b.dataset.id)); });
+  box.querySelector("button.first")?.scrollIntoView({ block: "nearest" });
+}
+function closeList() {
+  $("ac-list").style.display = "none"; $("f-name").setAttribute("aria-expanded", "false");
+  if (me) $("f-name").value = me.name;          // put the chosen name back if the search was abandoned
+}
+function moveActive(d) {
+  const btns = [...$("ac-list").querySelectorAll("button")]; if (!btns.length) return;
+  btns[acIdx]?.classList.remove("first");
+  acIdx = (acIdx + d + btns.length) % btns.length;
+  btns[acIdx].classList.add("first"); btns[acIdx].scrollIntoView({ block: "nearest" });
+}
+function pick(id) {
+  me = brokerList.find(p => p.id === id) || null;
+  if (!me) return;
+  $("f-name").value = me.name; closeList(); $("f-name").blur();
+  renderRanks(); render();
+}
+function renderRanks() {
+  const mine = me ? BOARDS.map((b, i) => ({ i, e: myEntry(i) })).filter(x => x.e) : [];
+  $("box-value").style.display = mine.length ? "flex" : "none";
+  if (!me) { $("ranks").innerHTML = ""; return; }
+  if (!mine.length) { $("ranks").innerHTML = `<p class="muted">No rankings for ${esc(me.name)} in ${esc(monthBounds($("f-month").value)[2])}.</p>`; return; }
+  if (!mine.some(x => x.i === boardIdx)) boardIdx = mine[0].i;
+  $("lbl-value").textContent = VALUE_LABEL[BOARDS[boardIdx].metric];
+  $("ranks").innerHTML = `<label>Your rankings — pick one for the image</label>` + mine.map(x =>
+    `<button type="button" class="rank-btn${x.i === boardIdx ? " active" : ""}" data-i="${x.i}"><span>${esc(BOARDS[x.i].title)}</span><b>${x.e.rank}<sup style="font-size:0.55em;">${ordSuffix(x.e.rank)}</sup></b></button>`).join("");
+  $("ranks").querySelectorAll("button").forEach(b => b.onclick = () => { boardIdx = Number(b.dataset.i); renderRanks(); render(); });
 }
 
 /* ---------------- controls ---------------- */
 function initControls() {
-  $("f-board").innerHTML = BOARDS.map((b, i) => `<option value="${i}">${esc(b.title)}</option>`).join("");
   const dubai = new Date(Date.now() + 4 * 3600000);
   $("f-month").value = `${dubai.getUTCFullYear()}-${String(dubai.getUTCMonth() + 1).padStart(2, "0")}`;
-  ["f-size", "f-me", "f-showvalue"].forEach(id => $(id).onchange = render);
-  $("f-board").onchange = loadBoard;
-  $("f-month").onchange = () => { if ($("f-month").value) loadBoard(); };
+  ["f-size", "f-showvalue"].forEach(id => $(id).onchange = render);
+  $("f-month").onchange = () => { if ($("f-month").value) loadMonth(); };
+  const name = $("f-name"), isOpen = () => $("ac-list").style.display === "block";
+  name.oninput = () => openList(true);
+  name.onfocus = () => { name.select(); openList(false); };
+  name.onmousedown = () => { if (document.activeElement === name && !isOpen()) openList(false); };
+  name.onblur = () => setTimeout(closeList, 150);
+  name.onkeydown = (ev) => {
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); isOpen() ? moveActive(ev.key === "ArrowDown" ? 1 : -1) : openList(false); }
+    else if (ev.key === "Enter" && isOpen()) { const b = $("ac-list").querySelector("button.first"); if (b) pick(Number(b.dataset.id)); }
+    else if (ev.key === "Escape") { closeList(); name.blur(); }
+  };
   $("download").onclick = download;
   if (navigator.canShare && window.File) { $("share").style.display = ""; $("share").onclick = share; }
 }
@@ -510,22 +575,26 @@ function designCard(m) {
 /* ---------- build the model, load photos, draw ---------- */
 let renderSeq = 0;
 async function render() {
-  const seq = ++renderSeq, size = $("f-size").value, show = $("f-showvalue").checked;
-  const people = entries.filter(e => String(e.id) === $("f-me").value).map(e => ({ ...e, value: show ? e.value : "" }));
-  const model = { title: BOARDS[Number($("f-board").value)].title, sub: monthBounds($("f-month").value)[2], list: people };
-  await Promise.all(people.map(async (p) => { [p.pImg, p.rImg] = await Promise.all([loadImg(p.pUrl), loadImg(p.rUrl)]); }));
+  const seq = ++renderSeq, size = $("f-size").value, e = myEntry(boardIdx), month = monthBounds($("f-month").value)[2];
+  const person = e ? { ...e, value: $("f-showvalue").checked ? e.value : "" } : null;
+  if (person) [person.pImg, person.rImg] = await Promise.all([loadImg(person.pUrl), loadImg(person.rUrl)]);
   if (seq !== renderSeq) return;
   [W, H] = SIZES[size]; cv.width = W; cv.height = H; ctx = cv.getContext("2d");
   showWordmark = true;
   drawBackground();
-  designCard(model);
-  $("status").textContent = `${W} × ${H} px`;
+  $("download").disabled = $("share").disabled = !person;
+  if (person) designCard({ title: BOARDS[boardIdx].title, sub: month, list: [person] });
+  else {
+    const note = !brokerList.length ? `No results for ${month} yet` : me ? `No rankings for ${month}` : "Type your name to see your ranking";
+    txt(note, W / 2, H / 2, { size: 54, align: "center", max: W - 160 });
+    wordmark(W / 2, H - 36);
+  }
+  $("status").textContent = person ? `${W} × ${H} px` : "";
 }
 
 function fileName() {
   const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const who = slug($("f-me").selectedOptions[0]?.textContent.split(" — ")[0] || "card");
-  return `betterhomes-${who}-${slug(BOARDS[Number($("f-board").value)].title)}-${$("f-month").value}-${$("f-size").value}.png`;
+  return `betterhomes-${slug(me?.name || "card")}-${slug(BOARDS[boardIdx].title)}-${$("f-month").value}-${$("f-size").value}.png`;
 }
 const toBlob = () => new Promise((res, rej) => { try { cv.toBlob(b => b ? res(b) : rej(new Error("empty")), "image/png"); } catch (e) { rej(e); } });
 async function download() {
@@ -545,7 +614,8 @@ async function share() {
 (async function boot() {
   initControls();
   [bgImg] = await Promise.all([loadImg(BG_IMAGE, false), loadFonts()]);
-  await loadBoard();
+  render();
+  await loadMonth();
 })();
 </script>
 </body>
