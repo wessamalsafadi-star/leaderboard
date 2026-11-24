@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>leaderboard exports — betterhomes</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root {
+    --slate: #1F343F; --denim: #2C537A; --powder: #7BA0B2;
+    --sand: #D9B9A0; --mist: #EDE8E4; --white: #fff;
+    --ok: #3E7C59; --warn: #B4552D;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--mist); color: var(--slate); font-family: var(--font-epic, "Segoe UI", sans-serif); font-size: 15px; }
+  h1, h2, h3 { font-family: var(--font-serif, Georgia, serif); font-weight: 400; margin: 0; }
+  button { font-family: inherit; font-size: 14px; border: none; border-radius: 3px; padding: 9px 16px; cursor: pointer; background: var(--slate); color: var(--white); }
+  button.ghost { background: transparent; color: var(--slate); border: 1px solid var(--slate); }
+  button.small { padding: 5px 10px; font-size: 13px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  input, select { font-family: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid #c9c2ba; border-radius: 3px; background: var(--white); color: var(--slate); width: 100%; }
+  label { display: block; font-size: 12px; color: var(--denim); margin: 12px 0 4px; }
+  .toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 14px; color: var(--slate); margin: 12px 0 0; }
+  .toggle input { width: auto; }
+  header { background: var(--slate); color: var(--white); padding: 18px 28px; display: flex; align-items: baseline; gap: 24px; }
+  header .wordmark { font-family: var(--font-serif, Georgia, serif); font-size: 26px; letter-spacing: 0.5px; }
+  header .sub { font-size: 13px; color: var(--sand); }
+  header .right { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 13px; }
+  main { padding: 24px 28px; display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+  .card { background: var(--white); border-radius: 4px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(31,52,63,0.08); }
+  .card h2 { font-size: 20px; margin-bottom: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .muted { color: var(--powder); font-size: 13px; }
+  #login { max-width: 380px; margin: 12vh auto; padding: 0 16px; }
+  .preview-card { position: sticky; top: 16px; }
+  .preview-bar { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .preview-bar .muted { margin-left: auto; }
+  .stage { background: #d9d2ca; border-radius: 4px; padding: 16px; display: flex; justify-content: center; }
+  #cv { max-width: 100%; max-height: calc(100vh - 210px); width: auto; height: auto; display: block; box-shadow: 0 6px 24px rgba(31,52,63,0.25); }
+  .person { display: grid; grid-template-columns: 38px 1fr 120px; gap: 6px; align-items: center; margin-top: 6px; }
+  .person .rk { font-family: var(--font-serif, Georgia, serif); font-size: 17px; color: var(--denim); }
+  .person input { padding: 6px 8px; font-size: 13px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--slate); color: var(--white); padding: 10px 22px; border-radius: 3px; font-size: 14px; display: none; z-index: 10; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .preview-card { position: static; } }
+</style>
+</head>
+<body>
+
+<!-- ====================== LOGIN ====================== -->
+<div id="login">
+  <div class="card">
+    <h1 style="font-size:28px;">leaderboard exports</h1>
+    <p class="muted">betterhomes — images for social posts</p>
+    <label>Email</label><input id="login-email" type="email" autocomplete="username">
+    <label>Password</label><input id="login-pass" type="password" autocomplete="current-password">
+    <div style="margin-top:18px;"><button id="login-btn" style="width:100%;">Sign in</button></div>
+    <p id="login-err" style="color:var(--warn); font-size:13px;"></p>
+  </div>
+</div>
+
+<!-- ====================== APP ====================== -->
+<div id="app" style="display:none;">
+  <header>
+    <span class="wordmark">betterhomes</span>
+    <span class="sub">leaderboard exports</span>
+    <div class="right">
+      <span id="who"></span>
+      <button class="ghost small" style="border-color:var(--sand); color:var(--sand);" id="signout">Sign out</button>
+    </div>
+  </header>
+  <main id="main">
+    <div>
+      <div class="card">
+        <h2>Design</h2>
+        <label>What to export</label>
+        <select id="f-design">
+          <option value="podium">Podium — top three</option>
+          <option value="rows">Ranking rows</option>
+          <option value="celebration">Celebration</option>
+          <option value="scene">Full scene — podium and ranks 4–8</option>
+        </select>
+        <label>Size</label>
+        <select id="f-size">
+          <option value="square">Square 1080 × 1080 — feed post</option>
+          <option value="portrait">Portrait 1080 × 1350 — tall feed post</option>
+          <option value="story">Story 1080 × 1920 — stories and status</option>
+          <option value="landscape">Landscape 1920 × 1080 — as on the screens</option>
+        </select>
+        <label class="toggle"><input type="checkbox" id="f-wordmark" checked> Show the betterhomes wordmark</label>
+      </div>
+
+      <!-- board designs -->
+      <div class="card" id="box-board">
+        <h2>Leaderboard</h2>
+        <div class="grid2">
+          <div><label>Board</label><select id="f-board"></select></div>
+          <div><label>Month</label><input id="f-month" type="month"></div>
+        </div>
+        <label>Title</label><input id="f-title">
+        <label>Line under the title (leave empty to hide)</label><input id="f-sub">
+        <div class="grid2" id="box-rows">
+          <div><label>Start at rank</label><input id="f-start" type="number" min="1" value="1"></div>
+          <div><label>Number of rows</label><input id="f-count" type="number" min="1" max="10" value="5"></div>
+        </div>
+        <h3 style="font-size:17px; margin-top:20px;">People in this image</h3>
+        <p class="muted" style="margin:2px 0 4px;">Edit a name or value before exporting. Clear a value to hide it.</p>
+        <div id="people"></div>
+      </div>
+
+      <!-- celebration -->
+      <div class="card" id="box-celeb" style="display:none;">
+        <h2>Celebration</h2>
+        <label>Start from a recent celebration</label><select id="c-pick"></select>
+        <label>Broker</label><select id="c-b1"></select>
+        <div class="grid2">
+          <div><label>Second broker (optional)</label><select id="c-b2"></select></div>
+          <div><label>Third broker (optional)</label><select id="c-b3"></select></div>
+        </div>
+        <label>Headline (e.g. 3 bedrooms in Palm Jumeirah)</label><input id="c-headline">
+        <div class="grid2">
+          <div><label>Sale value (AED)</label><input id="c-value" type="number" min="0"></div>
+          <div><label>Commission value (AED)</label><input id="c-comm" type="number" min="0"></div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="c-showcomm" checked> Show the commission value</label>
+      </div>
+    </div>
+
+    <div class="card preview-card">
+      <div class="preview-bar">
+        <button id="download">Download PNG</button>
+        <span class="muted" id="status"></span>
+      </div>
+      <div class="stage"><canvas id="cv" width="1080" height="1080"></canvas></div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+/* ================= CONFIG — same project as admin.html ================= */
+const SUPABASE_URL = "https://xbjzvtnpbyadolkexsvq.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhianp2dG5wYnlhZG9sa2V4c3ZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5MjMyNjksImV4cCI6MjEwNDQ5OTI2OX0.ieFmzlAuRcNyJdtIo44zj1p0ksyEDMcZ5GsLJxovGJw";
+const STORAGE_BUCKET = "media";
+const BG_IMAGE = "assets/bg-hero.jpg";       // same background as the screens
+const TZ = "+04:00";                         // Asia/Dubai — month boundaries
+// same boards as the screens (index.html CONFIG.SCENES)
+const BOARDS = [
+  { title: "Top Sales Value",        metric: "rank_by_value",      date_field: "reserved", deal_type: "Sale" },
+  { title: "Top Leasing Value",      metric: "rank_by_value",      date_field: "reserved", deal_type: "Rent" },
+  { title: "Top Sales Volume",       metric: "rank_by_deals",      date_field: "reserved", deal_type: "Sale" },
+  { title: "Top Leasing Volume",     metric: "rank_by_deals",      date_field: "reserved", deal_type: "Rent" },
+  { title: "Top Sales Commission",   metric: "rank_by_commission", date_field: "reserved", deal_type: "Sale" },
+  { title: "Top Leasing Commission", metric: "rank_by_commission", date_field: "reserved", deal_type: "Rent" },
+  { title: "Most Viewings",          metric: "rank_by_activity",   source: "activity", activity_type: "Viewing" },
+  { title: "Most Offers",            metric: "rank_by_activity",   source: "activity", activity_type: "Offer" },
+];
+const SIZES = { square: [1080, 1080], portrait: [1080, 1350], story: [1080, 1920], landscape: [1920, 1080] };
+/* ======================================================================= */
+
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = (id) => document.getElementById(id);
+const toast = (m) => { const t = $("toast"); t.textContent = m; t.style.display = "block"; setTimeout(() => t.style.display = "none", 3200); };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const SAND = "#D9B9A0", WHITE = "#FFFFFF";
+
+/* ---------------- auth (admins only) ---------------- */
+$("login-btn").onclick = async () => {
+  $("login-err").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("login-email").value.trim(), password: $("login-pass").value });
+  if (error) { $("login-err").textContent = error.message; return; }
+  start();
+};
+$("login-pass").addEventListener("keydown", (e) => { if (e.key === "Enter") $("login-btn").click(); });
+$("signout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+sb.auth.getSession().then(({ data }) => { if (data.session) start(); });
+
+async function start() {
+  const { data: { user } } = await sb.auth.getUser();
+  $("who").textContent = user.email;
+  $("login").style.display = "none";
+  $("app").style.display = "block";
+  const { data: isAdmin } = await sb.rpc("is_admin");
+  if (!isAdmin) {
+    $("main").innerHTML = `<div class="card"><h2>No access</h2><p class="muted">Exports are for leaderboard admins. Ask an admin to add your email, then sign in again.</p></div>`;
+    return;
+  }
+  await Promise.all([loadFonts(), loadBackground(), loadBrokers(), loadCelebrations()]);
+  initControls();
+  await loadBoard();
+}
+
+/* ---------------- fonts + background ---------------- */
+let SERIF = "Georgia, serif", EPIC = '"Segoe UI", sans-serif';
+async function loadFonts() {
+  const cs = getComputedStyle(document.body);
+  SERIF = cs.getPropertyValue("--font-serif").trim() || SERIF;
+  EPIC = cs.getPropertyValue("--font-epic").trim() || EPIC;
+  try {
+    await Promise.all([
+      document.fonts.load(`400 40px ${SERIF}`), document.fonts.load(`600 40px ${SERIF}`),
+      document.fonts.load(`400 20px ${EPIC}`),
+    ]);
+    await document.fonts.ready;
+  } catch (e) { /* fall back to system fonts */ }
+}
+
+const imgCache = {};
+function loadImg(url, cors = true) {
+  if (!url) return Promise.resolve(null);
+  return imgCache[url] ||= new Promise((res) => {
+    const im = new Image();
+    if (cors) im.crossOrigin = "anonymous";   // needed so the canvas can be saved
+    im.onload = () => res(im); im.onerror = () => res(null);
+    im.src = url;
+  });
+}
+let bgImg = null;
+async function loadBackground() { bgImg = await loadImg(BG_IMAGE, false); }
+
+/* ---------------- brokers + photos ---------------- */
+let brokers = [], brokerById = {}, mediaByBroker = {};
+async function loadBrokers() {
+  const [b, m] = await Promise.all([
+    sb.from("brokers").select("id, full_name, display_name, designation, branch_name, is_broker, left_at").order("full_name"),
+    // same ordering as the v_broker_media view the screens use
+    sb.from("media_assets").select("broker_id, kind, variant, storage_path, status, priority, updated_at")
+      .eq("kind", "photo").eq("status", "ready").order("priority").order("updated_at", { ascending: false }),
+  ]);
+  if (b.error) { toast(b.error.message); return; }
+  brokers = b.data || [];
+  brokerById = Object.fromEntries(brokers.map(x => [x.id, x]));
+  mediaByBroker = {};
+  (m.data || []).forEach(x => { if (x.storage_path) (mediaByBroker[x.broker_id] ||= []).push(x); });
+}
+const mediaUrl = (p) => !p ? null : (/^https?:\/\//.test(p) ? p : `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${p}`);
+function photoFor(id, want) {
+  const list = mediaByBroker[id] || [];
+  const order = want === "row" ? ["row", "podium", "default"] : ["podium", "default", "row"];
+  for (const v of order) { const hit = list.find(x => x.variant === v); if (hit) return mediaUrl(hit.storage_path); }
+  return null;
+}
+const brokerName = (id) => { const b = brokerById[id]; return b ? (b.display_name || b.full_name) : ""; };
+
+/* ---------------- board data ---------------- */
+function monthBounds(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const pad = (n) => String(n).padStart(2, "0");
+  const end = m === 12 ? `${y + 1}-01` : `${y}-${pad(m + 1)}`;
+  const label = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  return [`${y}-${pad(m)}-01T00:00:00${TZ}`, `${end}-01T00:00:00${TZ}`, label];
+}
+function fmtValue(v) {
+  const n = Number(v) || 0;
+  if (n >= 1_000_000) { const m = n / 1_000_000; return `AED ${m >= 100 ? m.toFixed(0) : m.toFixed(1).replace(/\.0$/, "")}M`; }
+  if (n >= 1_000) return `AED ${Math.round(n / 1000)}K`;
+  return `AED ${n.toLocaleString("en-US")}`;
+}
+function valueFor(e, board) {
+  if (board.metric === "rank_by_activity") {
+    const n = Number(e.activity_count), noun = board.activity_type === "Offer" ? "offer" : "viewing";
+    return `${n} ${noun}${n === 1 ? "" : "s"}`;
+  }
+  if (board.metric === "rank_by_commission") return fmtValue(e.total_gross_commission);
+  if (board.metric === "rank_by_deals") return `${e.deals} ${Number(e.deals) === 1 ? "deal" : "deals"}`;
+  return fmtValue(e.total_value);
+}
+
+let entries = [];      // ranked people for the chosen board + month (text is editable)
+let boardSeq = 0;
+async function loadBoard() {
+  const seq = ++boardSeq;
+  const board = BOARDS[Number($("f-board").value)];
+  const [start, end] = monthBounds($("f-month").value);
+  $("status").textContent = "Loading…";
+  const { data, error } = board.source === "activity"
+    ? await sb.rpc("activity_leaderboard", { p_start: start, p_end: end, p_type: board.activity_type, p_lead_type: null })
+    : await sb.rpc("leaderboard", { p_start: start, p_end: end, p_date_field: board.date_field, p_deal_type: board.deal_type || null });
+  if (seq !== boardSeq) return;
+  if (error) { toast(error.message); $("status").textContent = "Could not load the board"; return; }
+  const rows = (data || []).slice().sort((a, b) => a[board.metric] - b[board.metric]);
+  entries = rows.map((r, i) => ({
+    rank: i + 1, id: r.broker_id, name: r.name || "", sub: r.designation || r.branch_name || "",
+    branch: r.branch_name || "", value: valueFor(r, board),
+  }));
+  renderPeople();
+  render();
+}
+
+function visibleRange() {
+  const d = $("f-design").value;
+  if (d === "podium") return [0, 3];
+  if (d === "scene") return [0, 8];
+  const start = Math.max(1, Number($("f-start").value) || 1), n = Math.min(10, Math.max(1, Number($("f-count").value) || 5));
+  return [start - 1, start - 1 + n];
+}
+function renderPeople() {
+  const [a, b] = visibleRange(), list = entries.slice(a, b);
+  $("people").innerHTML = list.length ? list.map(e => `
+    <div class="person"><span class="rk">${e.rank}</span>
+      <input data-i="${e.rank - 1}" data-k="name" value="${esc(e.name)}" aria-label="Name, rank ${e.rank}">
+      <input data-i="${e.rank - 1}" data-k="value" value="${esc(e.value)}" aria-label="Value, rank ${e.rank}">
+    </div>`).join("") : `<p class="muted">No results for this board and month.</p>`;
+  $("people").querySelectorAll("input").forEach(inp => inp.oninput = () => {
+    entries[Number(inp.dataset.i)][inp.dataset.k] = inp.value; renderSoon();
+  });
+}
+
+/* ---------------- celebrations ---------------- */
+let celebrations = [];
+async function loadCelebrations() {
+  const { data } = await sb.from("celebration_events")
+    .select("id, headline, sale_value, commission_value, state, created_at, broker_id, broker_ids")
+    .in("state", ["approved", "played"]).order("created_at", { ascending: false }).limit(60);
+  celebrations = data || [];
+}
+function celebPeople(c) { return (c.broker_ids && c.broker_ids.length ? c.broker_ids : [c.broker_id]).filter(Boolean).slice(0, 3); }
+
+/* ---------------- controls ---------------- */
+function initControls() {
+  $("f-board").innerHTML = BOARDS.map((b, i) => `<option value="${i}">${esc(b.title)}</option>`).join("");
+  const dubai = new Date(Date.now() + 4 * 3600000);
+  $("f-month").value = `${dubai.getUTCFullYear()}-${String(dubai.getUTCMonth() + 1).padStart(2, "0")}`;
+  syncTitles();
+
+  const opts = brokers.filter(b => b.is_broker).map(b =>
+    `<option value="${b.id}">${esc(b.display_name || b.full_name)}${b.branch_name ? " — " + esc(b.branch_name) : ""}</option>`).join("");
+  $("c-b1").innerHTML = `<option value="">Select a broker…</option>` + opts;
+  ["c-b2", "c-b3"].forEach(id => $(id).innerHTML = `<option value="">None</option>` + opts);
+  $("c-pick").innerHTML = `<option value="">Custom — fill in below</option>` + celebrations.map(c => {
+    const when = new Date(c.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    return `<option value="${c.id}">${esc(when)} · ${esc(celebPeople(c).map(brokerName).join(" & "))} · ${esc(c.headline || "")}</option>`;
+  }).join("");
+  $("c-pick").onchange = () => {
+    const c = celebrations.find(x => String(x.id) === $("c-pick").value);
+    if (c) {
+      const p = celebPeople(c);
+      ["c-b1", "c-b2", "c-b3"].forEach((id, i) => $(id).value = p[i] ? String(p[i]) : "");
+      $("c-headline").value = c.headline || "";
+      $("c-value").value = c.sale_value ?? ""; $("c-comm").value = c.commission_value ?? "";
+    }
+    render();
+  };
+  if (celebrations.length) { $("c-pick").value = String(celebrations[0].id); $("c-pick").onchange(); }
+
+  $("f-design").onchange = () => { syncBoxes(); renderPeople(); render(); };
+  $("f-size").onchange = render;
+  $("f-wordmark").onchange = render;
+  $("f-board").onchange = () => { syncTitles(); loadBoard(); };
+  $("f-month").onchange = () => { if (!$("f-month").value) return; syncTitles(); loadBoard(); };
+  ["f-title", "f-sub", "c-headline", "c-value", "c-comm"].forEach(id => $(id).oninput = renderSoon);
+  ["f-start", "f-count"].forEach(id => $(id).oninput = () => { renderPeople(); renderSoon(); });
+  ["c-b1", "c-b2", "c-b3", "c-showcomm"].forEach(id => $(id).onchange = render);
+  $("download").onclick = download;
+  syncBoxes();
+}
+function syncTitles() {
+  $("f-title").value = BOARDS[Number($("f-board").value)].title;
+  $("f-sub").value = monthBounds($("f-month").value)[2];
+}
+function syncBoxes() {
+  const d = $("f-design").value;
+  $("box-board").style.display = d === "celebration" ? "none" : "block";
+  $("box-celeb").style.display = d === "celebration" ? "block" : "none";
+  $("box-rows").style.display = d === "rows" ? "grid" : "none";
+}
+let soon;
+const renderSoon = () => { clearTimeout(soon); soon = setTimeout(render, 160); };
+
+/* =====================================================================
+   Renderer — everything is drawn on a canvas at the real export size,
+   so the preview is exactly the file that downloads.
+===================================================================== */
+const cv = $("cv");
+let ctx, W, H, bgBlur, showWordmark;
+const initials = (n) => (n || "").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
+const font = (fam, size, weight = 400) => `${weight} ${size}px ${fam}`;
+function tw(s, fam, size, weight) { ctx.font = font(fam, size, weight); if ("letterSpacing" in ctx) ctx.letterSpacing = "0px"; return ctx.measureText(s).width; }
+function fitSize(s, fam, size, max, weight) { const w = tw(s, fam, size, weight); return w > max ? Math.max(10, size * max / w) : size; }
+// draw text on its baseline; shrinks to `max` width when given
+function txt(s, x, y, o = {}) {
+  const fam = o.fam || SERIF, size = o.max ? fitSize(s, fam, o.size, o.max, o.weight) : o.size;
+  ctx.font = font(fam, size, o.weight);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = o.ls ? `${o.ls}px` : "0px";
+  ctx.fillStyle = o.color || WHITE; ctx.globalAlpha = o.alpha ?? 1;
+  ctx.textAlign = o.align || "left"; ctx.textBaseline = "alphabetic";
+  ctx.fillText(s, x, y);
+  ctx.globalAlpha = 1; if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  return size;
+}
+function rr(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+// frosted panel: blurred background + a light tint (the canvas version of backdrop-filter)
+function glass(x, y, w, h, r, tint, border) {
+  ctx.save(); rr(x, y, w, h, r); ctx.clip(); ctx.drawImage(bgBlur, 0, 0); ctx.fillStyle = tint; ctx.fillRect(x, y, w, h); ctx.restore();
+  if (border) { rr(x + 0.5, y + 0.5, w - 1, h - 1, r); ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.stroke(); }
+}
+// soft dark glow behind names (same stops as .name-glow)
+function nameGlow(cx, cy, rx, ry) {
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(rx, ry);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  [[0, .5], [.3, .38], [.55, .2], [.75, .07], [.92, 0]].forEach(([s, a]) => g.addColorStop(s, `rgba(10,20,26,${a})`));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+}
+const ordSuffix = (n) => { const v = n % 100; return v >= 11 && v <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"); };
+const ordWidth = (n, size) => tw(String(n), SERIF, size) + tw(ordSuffix(n), SERIF, size * 0.48);
+// "1st" with the raised suffix; x is the left edge, y the baseline
+function ordinal(n, x, y, size) {
+  const wn = tw(String(n), SERIF, size);
+  txt(String(n), x, y, { size, color: SAND });
+  txt(ordSuffix(n), x + wn, y - size * 0.36, { size: size * 0.48, color: SAND });
+}
+const chipW = (s, size) => tw(s, SERIF, size, 600) + size * 0.9;
+// value chip; x is the left edge, cy the vertical centre
+function chip(s, x, cy, size, minW = 0) {
+  const w = Math.max(chipW(s, size), minW), h = size * 1.5;
+  glass(x, cy - h / 2, w, h, 4, "rgba(0,0,0,0.10)", "rgba(255,255,255,0.10)");
+  txt(s, x + w / 2, cy + size * 0.34, { size, weight: 600, align: "center" });
+  return w;
+}
+const scratch = document.createElement("canvas");
+// cutout photo, bottom-anchored and contained in the box; `fade` melts the
+// bottom edge away (this replaces the blur halos used on the screens)
+function portrait(img, box, fade, name, initialsPx) {
+  if (!img) {
+    const cw = Math.min(box.w * 0.68, box.h * 0.75), ch = cw * 4 / 3, x = box.x + (box.w - cw) / 2, y = box.y + box.h - ch;
+    glass(x, y, cw, ch, 14, "rgba(255,255,255,0.06)");
+    txt(initials(name), x + cw / 2, y + ch / 2 + (initialsPx || cw * 0.4) * 0.34, { size: initialsPx || cw * 0.4, color: SAND, align: "center" });
+    return;
+  }
+  const sc = Math.min(box.w / img.width, box.h / img.height), dw = Math.round(img.width * sc), dh = Math.round(img.height * sc);
+  scratch.width = dw; scratch.height = dh;
+  const s = scratch.getContext("2d");
+  s.drawImage(img, 0, 0, dw, dh);
+  if (fade > 0) {
+    const f = Math.min(fade, dh * 0.6), g = s.createLinearGradient(0, 0, 0, dh);
+    g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop((dh - f) / dh, "rgba(0,0,0,1)");
+    g.addColorStop((dh - f / 2) / dh, "rgba(0,0,0,0.55)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    s.globalCompositeOperation = "destination-in"; s.fillStyle = g; s.fillRect(0, 0, dw, dh);
+  }
+  ctx.drawImage(scratch, Math.round(box.x + (box.w - dw) / 2), Math.round(box.y + box.h - dh));
+}
+
+function drawBackground() {
+  const bg = document.createElement("canvas"); bg.width = W; bg.height = H;
+  const b = bg.getContext("2d");
+  if (bgImg) {
+    const sc = Math.max(W / bgImg.width, H / bgImg.height), dw = bgImg.width * sc, dh = bgImg.height * sc;
+    b.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  } else {
+    const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#2a4553"); g.addColorStop(1, "#1F343F");
+    b.fillStyle = g; b.fillRect(0, 0, W, H);
+  }
+  ctx.drawImage(bg, 0, 0);
+  bgBlur = document.createElement("canvas"); bgBlur.width = W; bgBlur.height = H;
+  const bb = bgBlur.getContext("2d");
+  if ("filter" in bb) { bb.filter = "blur(12px)"; bb.drawImage(bg, -24, -24, W + 48, H + 48); }
+  else { const t = document.createElement("canvas"); t.width = W / 16; t.height = H / 16; t.getContext("2d").drawImage(bg, 0, 0, t.width, t.height); bb.drawImage(t, 0, 0, W, H); }
+}
+
+/* ---------- shared pieces ---------- */
+const M = 60;
+// centred title + optional small line; returns the y where content can start
+function header(title, sub, maxSize) {
+  const size = fitSize(title, SERIF, maxSize, W - 2 * M);
+  txt(title, W / 2, 50 + size * 0.86, { size, align: "center" });
+  let y = 50 + size * 1.12;
+  if (sub) { txt(sub.toUpperCase(), W / 2, y + 30, { fam: EPIC, size: 26, color: SAND, align: "center", ls: 2 }); y += 56; }
+  return y + 8;
+}
+function wordmark(x, y, align = "center") { if (showWordmark) txt("betterhomes", x, y, { size: 34, align, alpha: 0.92 }); }
+const contentBottom = () => H - (showWordmark ? 92 : 44);
+
+// one person: cutout on top, then (rank + value), name and designation over its faded bottom
+function personBlock(box, e, k, withRank) {
+  const cx = box.x + box.w / 2, num = 84 * k, val = 36 * k, nm = 46 * k, sb2 = 20 * k;
+  const T = (withRank ? num * 1.02 : 0) + nm * 1.25 + sb2 * 1.7;
+  const top = box.y + box.h - T;
+  if (!e) { txt("—", cx, top + T / 2, { size: nm, align: "center", alpha: 0.6 }); return; }
+  portrait(e.pImg, { x: box.x, y: box.y, w: box.w, h: box.h - T * 0.6 }, T * 0.5, e.name, 110 * k);
+  nameGlow(cx, top + T * 0.52, box.w * 0.62, T * 0.8);
+  let y = top;
+  if (withRank) {
+    const wo = ordWidth(e.rank, num), wc = e.value ? chipW(e.value, val) : 0, gap = e.value ? 18 * k : 0;
+    let x = cx - (wo + gap + wc) / 2;
+    ordinal(e.rank, x, y + num * 0.84, num);
+    if (e.value) chip(e.value, x + wo + gap, y + num * 0.56, val);
+    y += num * 1.02;
+  }
+  txt(e.name, cx, y + nm * 0.95, { size: nm, align: "center", max: box.w * 0.96 });
+  if (e.sub) txt(e.sub, cx, y + nm * 0.95 + sb2 * 1.5, { fam: EPIC, size: sb2, align: "center", max: box.w * 0.96 });
+}
+
+// top three inside a rectangle: side by side, or 1st above 2nd + 3rd when the space is tall
+function drawPodium(r, top3) {
+  const [a, b, c] = top3;
+  if (r.h / r.w > 1.05) {
+    const h1 = r.h * 0.55, k = Math.min(r.w / 800, h1 / 560);
+    personBlock({ x: r.x + r.w * 0.1, y: r.y, w: r.w * 0.8, h: h1 }, a, k, true);
+    const h2 = r.h - h1 - 24;
+    personBlock({ x: r.x, y: r.y + h1 + 24, w: r.w / 2, h: h2 }, b, k * 0.76, true);
+    personBlock({ x: r.x + r.w / 2, y: r.y + h1 + 24, w: r.w / 2, h: h2 }, c, k * 0.76, true);
+  } else {
+    const k = Math.min(r.w / 1000, r.h / 560), hs = r.h * 0.86;
+    personBlock({ x: r.x, y: r.y + r.h - hs, w: r.w * 0.31, h: hs }, b, k * 0.8, true);
+    personBlock({ x: r.x + r.w * 0.69, y: r.y + r.h - hs, w: r.w * 0.31, h: hs }, c, k * 0.8, true);
+    personBlock({ x: r.x + r.w * 0.29, y: r.y, w: r.w * 0.42, h: r.h }, a, k, true);
+  }
+}
+
+// ranking rows inside a rectangle (name · photo · rank + value), one or two columns
+function drawRows(r, list) {
+  const n = list.length; if (!n) return;
+  const cols = (r.h / n >= 120 || n <= 3) ? 1 : 2, per = Math.ceil(n / cols), gx = 28;
+  const colW = Math.min((r.w - gx * (cols - 1)) / cols, 980);
+  const s = Math.min(r.h / per, colW * 0.32);
+  const x0 = r.x + (r.w - (colW * cols + gx * (cols - 1))) / 2, y0 = r.y + (r.h - s * per) / 2;
+  list.forEach((e, i) => {
+    const col = Math.floor(i / per), px = x0 + col * (colW + gx), slotY = y0 + (i % per) * s;
+    const ph = s * 0.74, py = slotY + s - ph - s * 0.04, u = Math.min(ph / 132, colW / 620);
+    glass(px, py, colW, ph, 4, "rgba(255,255,255,0.07)", "rgba(255,255,255,0.09)");
+    // photo
+    const pw = s * 1.05, pcx = px + colW * 0.535;
+    if (e.rImg) portrait(e.rImg, { x: pcx - pw / 2, y: slotY, w: pw, h: py + ph - slotY }, 0);
+    else txt(initials(e.name), pcx, py + ph / 2 + 16 * u, { size: 46 * u, color: SAND, align: "center" });
+    // name (first / rest on two lines) + branch
+    const parts = e.name.trim().split(/\s+/), two = parts.length > 1, ns = 31 * u, nx = px + colW * 0.045, maxN = colW * 0.33;
+    const lines = two ? [parts[0], parts.slice(1).join(" ")] : [e.name];
+    const blockH = lines.length * ns * 1.12 + (e.branch ? 15 * u * 1.9 : 0);
+    let ty = py + (ph - blockH) / 2 + ns * 0.86;
+    lines.forEach(l => { txt(l, nx, ty, { size: ns, max: maxN }); ty += ns * 1.12; });
+    if (e.branch) txt(e.branch, nx, ty - ns * 0.86 + 15 * u * 1.5, { fam: EPIC, size: 15 * u, alpha: 0.85, max: maxN });
+    // rank + value
+    const rcx = px + colW * 0.835, os = 64 * u, wo = ordWidth(e.rank, os);
+    if (e.value) {
+      ordinal(e.rank, rcx - wo / 2, py + ph * 0.50, os);
+      const vs = fitSize(e.value, SERIF, 25 * u, colW * 0.24, 600);
+      chip(e.value, rcx - chipW(e.value, vs) / 2, py + ph * 0.75, vs);
+    } else ordinal(e.rank, rcx - wo / 2, py + ph / 2 + os * 0.34, os);
+  });
+}
+function emptyNote() { txt("No results for this board and month", W / 2, H / 2, { fam: EPIC, size: 30, align: "center", alpha: 0.8 }); }
+
+/* ---------- designs ---------- */
+function designPodium(m) {
+  const y = header(m.title, m.sub, W > H ? 118 : 112);
+  if (!m.list.length) return emptyNote();
+  drawPodium({ x: M, y, w: W - 2 * M, h: contentBottom() - y }, m.list.slice(0, 3));
+  wordmark(W / 2, H - 36);
+}
+function designRows(m) {
+  const y = header(m.title, m.sub, W > H ? 118 : 112);
+  if (!m.list.length) return emptyNote();
+  drawRows({ x: M, y: y + 6, w: W - 2 * M, h: contentBottom() - y - 6 }, m.list);
+  wordmark(W / 2, H - 36);
+}
+function designScene(m) {
+  if (W > H) return sceneLandscape(m);
+  const y = header(m.title, m.sub, 112);
+  if (!m.list.length) return emptyNote();
+  const avail = contentBottom() - y, ph = avail * 0.5;
+  drawPodium({ x: M, y, w: W - 2 * M, h: ph }, m.list.slice(0, 3));
+  drawRows({ x: M, y: y + ph + 26, w: W - 2 * M, h: avail - ph - 26 }, m.list.slice(3, 8));
+  wordmark(W / 2, H - 36);
+}
+// 1920 × 1080: same positions as the board scene on the office screens
+function sceneLandscape(m) {
+  const L = m.list, ts = fitSize(m.title, SERIF, 118, 1140);
+  txt(m.title, 590, 60 + ts * 0.86, { size: ts, align: "center" });
+  if (m.sub) txt(m.sub.toUpperCase(), 590, 216, { fam: EPIC, size: 26, color: SAND, align: "center", ls: 2 });
+  if (!L.length) return emptyNote();
+  const P = [
+    { box: { x: -74, y: -100, w: 770, h: 995 }, fade: 210, ini: 150, num: [434, 281, 200], chip: [430, 468, 266, 51], glow: [20, 713, 620, 46], name: 51, sub: 21 },
+    { box: { x: 702, y: 100, w: 563, h: 479 }, fade: 120, ini: 100, num: [722, 222, 138], chip: [724, 348, 209, 41], glow: [768, 504, 407, 40], name: 44, sub: 18 },
+    { box: { x: 490, y: 654, w: 605, h: 426 }, fade: 130, ini: 100, num: [869, 710, 118], chip: [870, 818, 163, 31], glow: [561, 919, 407, 38], name: 40, sub: 18 },
+  ];
+  P.forEach((p, i) => { if (L[i]) portrait(L[i].pImg, p.box, p.fade, L[i].name, p.ini); });
+  P.forEach((p, i) => {
+    const e = L[i]; if (!e) return;
+    const [nx, ny, ns] = p.num, [cx, cy, cw, cs] = p.chip, [gx, gy, gw, pad] = p.glow, gh = pad * 2 + p.name + 10 + p.sub;
+    ordinal(e.rank, nx, ny + ns * 0.94, ns);
+    if (e.value) chip(e.value, cx, cy + cs * 0.76, cs, cw);
+    nameGlow(gx + gw / 2, gy + gh / 2, gw * 0.6, gh * 0.65);
+    txt(e.name, gx + gw / 2, gy + pad + p.name * 0.84, { size: p.name, align: "center", max: gw });
+    if (e.sub) txt(e.sub, gx + gw / 2, gy + pad + p.name + 10 + p.sub * 0.84, { fam: EPIC, size: p.sub, align: "center", max: gw });
+  });
+  [166, 344, 522, 700, 877].forEach((top, i) => {
+    const e = L[3 + i], pTop = [119, 296, 474, 653, 831][i]; if (!e) return;
+    glass(1212, top, 636, 132, 4, "rgba(255,255,255,0.05)");
+    if (e.rImg) portrait(e.rImg, { x: 1342, y: pTop, w: 196, h: 197 * 0.88 }, 0);
+    else txt(initials(e.name), 1440, top + 82, { size: 48, color: SAND, align: "center" });
+    ordinal(e.rank, 1248, top + 66 + 28, 84);
+    if (e.value) txt(e.value.replace(/^AED\s*/, ""), 1600, top + 66 + 12, { size: 36, weight: 600, align: "center", max: 125 });
+    const parts = e.name.trim().split(/\s+/), lines = parts.length > 1 ? [parts[0], parts.slice(1).join(" ")] : [e.name];
+    lines.forEach((l, j) => txt(l, 1812, top + 32 + 19 + j * 25, { size: 22, align: "right", max: 140 }));
+    if (e.branch) txt(e.branch, 1812, top + 98 + 9, { fam: EPIC, size: 10, align: "right", alpha: 0.8 });
+  });
+  wordmark(1848, 1056, "right");
+}
+
+function celebText(c, cx, y, b, maxW) {
+  txt("Deal Closed", cx, y + 70 * b * 0.86, { size: 70 * b, align: "center" }); y += 70 * b * 1.2;
+  if (c.headline) { txt(c.headline, cx, y + 26 * b, { fam: EPIC, size: 26 * b, align: "center", max: maxW }); }
+  y += 26 * b * 1.7;
+  if (c.showSale !== false) {
+    txt(c.sale, cx, y + 112 * b * 0.9, { size: 112 * b, weight: 600, color: SAND, align: "center", max: maxW }); y += 112 * b * 1.2;
+    txt("Sale value", cx, y + 32 * b, { fam: EPIC, size: 32 * b, align: "center" }); y += 32 * b * 1.5;
+  }
+  if (c.showComm) {
+    y += 34 * b;
+    txt(c.comm, cx, y + 58 * b * 0.9, { fam: EPIC, size: 58 * b, align: "center", max: maxW }); y += 58 * b * 1.25;
+    txt("Commission value", cx, y + 22 * b, { fam: EPIC, size: 22 * b, align: "center" });
+  }
+}
+function designCelebration(c) {
+  if (W > H) return celebLandscape(c);
+  const n = c.people.length, ts = fitSize("Congratulations", SERIF, 230, W - 70);
+  txt("Congratulations", W / 2, 44 + ts * 0.86, { size: ts, align: "center" });
+  const b = H >= 1800 ? 1.28 : H >= 1300 ? 1.08 : 0.9;
+  const P = (70 * 1.2 + 26 * 1.7 + (c.showSale !== false ? 112 * 1.2 + 32 * 1.5 : 0) + (c.showComm ? 34 + 58 * 1.25 + 22 * 1.3 : 0)) * b;
+  const textTop = contentBottom() - P;
+  const r = { x: 30, y: 44 + ts * 0.62, w: W - 60, h: 0 }; r.h = textTop - 22 - r.y;
+  const k = Math.min(r.h / 560, 1.5);
+  if (n <= 1) { const w = Math.min(r.w, r.h * 1.05); personBlock({ x: W / 2 - w / 2, y: r.y, w, h: r.h }, c.people[0], k * 1.05, false); }
+  else if (n === 2) {
+    personBlock({ x: r.x, y: r.y, w: r.w * 0.54, h: r.h }, c.people[0], k * 0.85, false);
+    personBlock({ x: r.x + r.w * 0.46, y: r.y, w: r.w * 0.54, h: r.h }, c.people[1], k * 0.85, false);
+  } else {
+    const hs = r.h * 0.88;
+    personBlock({ x: r.x, y: r.y, w: r.w * 0.38, h: hs }, c.people[0], k * 0.68, false);
+    personBlock({ x: r.x + r.w * 0.62, y: r.y, w: r.w * 0.38, h: hs }, c.people[2], k * 0.68, false);
+    personBlock({ x: r.x + r.w * 0.29, y: r.y + r.h - hs, w: r.w * 0.42, h: hs }, c.people[1], k * 0.72, false);
+  }
+  celebText(c, W / 2, textTop, b, W - 2 * M);
+  wordmark(W / 2, H - 36);
+}
+// 1920 × 1080: same positions as the Congratulations scene on the office screens
+const CELEB_LAYOUTS = {
+  1: [{ media: [960, 40, 960, 1040], z: 2, fade: 300, name: [1035, 800, 780, 58, 29, 60], ini: 170 }],
+  2: [{ media: [650, 80, 730, 1000], z: 3, fade: 260, name: [660, 905, 670, 52, 26, 34], ini: 165 },
+      { media: [1230, 80, 730, 1000], z: 2, fade: 260, name: [1310, 905, 620, 52, 26, 34], ini: 165 }],
+  3: [{ media: [555, 150, 640, 680], z: 3, fade: 220, name: [510, 735, 600, 46, 23, 30], ini: 145 },
+      { media: [945, 341, 654, 739], z: 999, fade: 200, name: [945, 945, 640, 46, 23, 30], ini: 145 },
+      { media: [1415, 90, 580, 680], z: 2, fade: 220, name: [1470, 665, 480, 46, 23, 30], ini: 135 }],
+};
+const CELEB_PANEL = { 1: [45, 924], 2: [-60, 800], 3: [-60, 800] };
+function celebLandscape(c) {
+  const n = Math.min(Math.max(c.people.length, 1), 3);
+  txt("Congratulations", 957, 47 + 225 * 0.84, { size: 225, align: "center", max: 1860 });
+  CELEB_LAYOUTS[n].map((s, i) => ({ s, p: c.people[i] })).sort((a, b) => a.s.z - b.s.z).forEach(({ s, p }) => {
+    if (!p) return;
+    const [x, y, w, h] = s.media, [nx, ny, nw, size, tsize, pad] = s.name, gh = pad * 2 + size + 5 + tsize;
+    portrait(p.pImg, { x, y, w, h }, s.fade, p.name, s.ini);
+    nameGlow(nx + nw / 2, ny + gh / 2, nw * 0.6, gh * 0.65);
+    txt(p.name, nx + nw / 2, ny + pad + size * 0.84, { size, align: "center", max: nw });
+    if (p.sub) txt(p.sub, nx + nw / 2, ny + pad + size + 5 + tsize * 0.84, { fam: EPIC, size: tsize, align: "center", max: nw });
+  });
+  const [pl, pw] = CELEB_PANEL[n];
+  celebText(c, pl + pw / 2, 420, 1.08, n === 1 ? 860 : 640);
+  wordmark(60, 1050, "left");
+}
+
+/* ---------- build the model, load photos, draw ---------- */
+function celebModel() {
+  const ids = [...new Set(["c-b1", "c-b2", "c-b3"].map(id => Number($(id).value)).filter(Boolean))];
+  return {
+    headline: $("c-headline").value.trim(), sale: fmtValue($("c-value").value), comm: fmtValue($("c-comm").value),
+    showComm: $("c-showcomm").checked && $("c-comm").value !== "",
+    people: ids.map(id => ({ id, name: brokerName(id), sub: brokerById[id]?.designation || "" })),
+  };
+}
+let renderSeq = 0;
+async function render() {
+  const seq = ++renderSeq, design = $("f-design").value, size = $("f-size").value;
+  let model, people;
+  if (design === "celebration") { model = celebModel(); people = model.people; }
+  else {
+    const [a, b] = visibleRange();
+    people = entries.slice(a, b).map(e => ({ ...e, name: e.name.trim(), value: e.value.trim() }));
+    model = { title: $("f-title").value.trim() || " ", sub: $("f-sub").value.trim(), list: people };
+  }
+  await Promise.all(people.map(async (p) => {
+    [p.pImg, p.rImg] = await Promise.all([loadImg(photoFor(p.id, "podium")), loadImg(photoFor(p.id, "row"))]);
+  }));
+  if (seq !== renderSeq) return;
+  [W, H] = SIZES[size]; cv.width = W; cv.height = H; ctx = cv.getContext("2d");
+  showWordmark = $("f-wordmark").checked;
+  drawBackground();
+  ({ podium: designPodium, rows: designRows, scene: designScene, celebration: designCelebration })[design](model);
+  $("status").textContent = `${W} × ${H} px`;
+}
+
+function download() {
+  const design = $("f-design").value, size = $("f-size").value;
+  const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const what = design === "celebration" ? (slug($("c-headline").value) || "celebration") : `${slug($("f-title").value)}-${$("f-month").value}`;
+  try {
+    cv.toBlob((blob) => {
+      if (!blob) { toast("Could not create the image"); return; }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `betterhomes-${design}-${what}-${size}.png`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }, "image/png");
+  } catch (e) {
+    toast("The browser blocked the export — open this page from the website address, not as a local file.");
+  }
+}
+</script>
+</body>
+</html>
