@@ -37,9 +37,9 @@
   .preview-bar .muted { margin-left: auto; }
   .stage { background: #d9d2ca; border-radius: 4px; padding: 16px; display: flex; justify-content: center; }
   #cv { max-width: 100%; max-height: calc(100vh - 210px); width: auto; height: auto; display: block; box-shadow: 0 6px 24px rgba(31,52,63,0.25); }
-  .person { display: grid; grid-template-columns: 38px 1fr 120px; gap: 6px; align-items: center; margin-top: 6px; }
-  .person .rk { font-family: var(--font-serif, Georgia, serif); font-size: 17px; color: var(--denim); }
-  .person input { padding: 6px 8px; font-size: 13px; }
+  .person { display: grid; grid-template-columns: 58px 1fr 112px; gap: 6px; align-items: center; margin-top: 6px; }
+  .person-head { margin-top: 10px; font-size: 12px; color: var(--denim); }
+  .person input, .person select { padding: 6px 8px; font-size: 13px; min-width: 0; }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--slate); color: var(--white); padding: 10px 22px; border-radius: 3px; font-size: 14px; display: none; z-index: 10; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } .preview-card { position: static; } }
 </style>
@@ -81,6 +81,7 @@
         </select>
         <label>Size</label>
         <select id="f-size">
+          <option value="fit" id="size-fit">Leaderboard 1092 wide — height fits the rows</option>
           <option value="square">Square 1080 × 1080 — feed post</option>
           <option value="portrait">Portrait 1080 × 1350 — tall feed post</option>
           <option value="story">Story 1080 × 1920 — stories and status</option>
@@ -103,7 +104,7 @@
           <div><label>Number of rows</label><input id="f-count" type="number" min="1" max="10" value="5"></div>
         </div>
         <h3 style="font-size:17px; margin-top:20px;">People in this image</h3>
-        <p class="muted" style="margin:2px 0 4px;">Edit a name or value before exporting. Clear a value to hide it.</p>
+        <p class="muted" style="margin:2px 0 4px;">Pick a different broker for any row, or edit a rank or value, before exporting. Give people the same rank to show a tie. Clear a value to hide it.</p>
         <div id="people"></div>
       </div>
 
@@ -145,6 +146,7 @@ const SUPABASE_URL = "https://xbjzvtnpbyadolkexsvq.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhianp2dG5wYnlhZG9sa2V4c3ZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5MjMyNjksImV4cCI6MjEwNDQ5OTI2OX0.ieFmzlAuRcNyJdtIo44zj1p0ksyEDMcZ5GsLJxovGJw";
 const STORAGE_BUCKET = "media";
 const BG_IMAGE = "assets/bg-hero.jpg";       // same background as the screens
+const BG_ROWS = "assets/bg-leaderboard.jpg"; // skyline behind the ranking rows design
 const TZ = "+04:00";                         // Asia/Dubai — month boundaries
 // same boards as the screens (index.html CONFIG.SCENES)
 const BOARDS = [
@@ -201,7 +203,7 @@ async function loadFonts() {
   try {
     await Promise.all([
       document.fonts.load(`400 40px ${SERIF}`), document.fonts.load(`600 40px ${SERIF}`),
-      document.fonts.load(`400 20px ${EPIC}`),
+      document.fonts.load(`400 20px ${EPIC}`), document.fonts.load(`500 20px ${EPIC}`),
     ]);
     await document.fonts.ready;
   } catch (e) { /* fall back to system fonts */ }
@@ -217,8 +219,8 @@ function loadImg(url, cors = true) {
     im.src = url;
   });
 }
-let bgImg = null;
-async function loadBackground() { bgImg = await loadImg(BG_IMAGE, false); }
+let bgImg = null, bgRows = null;
+async function loadBackground() { [bgImg, bgRows] = await Promise.all([loadImg(BG_IMAGE, false), loadImg(BG_ROWS, false)]); }
 
 /* ---------------- brokers + photos ---------------- */
 let brokers = [], brokerById = {}, mediaByBroker = {};
@@ -268,7 +270,8 @@ function valueFor(e, board) {
   return fmtValue(e.total_value);
 }
 
-let entries = [];      // ranked people for the chosen board + month (text is editable)
+let entries = [];      // ranked people for the chosen board + month (broker, rank and value are editable)
+let boardById = {};    // everyone on the loaded board, as loaded — used when a row is switched to them
 let boardSeq = 0;
 async function loadBoard() {
   const seq = ++boardSeq;
@@ -282,9 +285,10 @@ async function loadBoard() {
   if (error) { toast(error.message); $("status").textContent = "Could not load the board"; return; }
   const rows = (data || []).slice().sort((a, b) => a[board.metric] - b[board.metric]);
   entries = rows.map((r, i) => ({
-    rank: i + 1, id: r.broker_id, name: r.name || "", sub: r.designation || r.branch_name || "",
+    pos: i, rank: i + 1, id: r.broker_id, name: r.name || "", sub: r.designation || r.branch_name || "",
     branch: r.branch_name || "", value: valueFor(r, board),
   }));
+  boardById = Object.fromEntries(entries.map(e => [String(e.id), { ...e }]));
   renderPeople();
   render();
 }
@@ -298,14 +302,30 @@ function visibleRange() {
 }
 function renderPeople() {
   const [a, b] = visibleRange(), list = entries.slice(a, b);
-  $("people").innerHTML = list.length ? list.map(e => `
-    <div class="person"><span class="rk">${e.rank}</span>
-      <input data-i="${e.rank - 1}" data-k="name" value="${esc(e.name)}" aria-label="Name, rank ${e.rank}">
-      <input data-i="${e.rank - 1}" data-k="value" value="${esc(e.value)}" aria-label="Value, rank ${e.rank}">
+  $("people").innerHTML = list.length ? `<div class="person person-head"><span>Rank</span><span>Broker</span><span>Value</span></div>` + list.map(e => `
+    <div class="person">
+      <input data-i="${e.pos}" data-k="rank" type="number" min="1" value="${esc(e.rank)}" aria-label="Rank, row ${e.pos + 1}">
+      <select data-i="${e.pos}" aria-label="Broker, row ${e.pos + 1}">${brokerOptions(e)}</select>
+      <input data-i="${e.pos}" data-k="value" value="${esc(e.value)}" aria-label="Value, row ${e.pos + 1}">
     </div>`).join("") : `<p class="muted">No results for this board and month.</p>`;
   $("people").querySelectorAll("input").forEach(inp => inp.oninput = () => {
     entries[Number(inp.dataset.i)][inp.dataset.k] = inp.value; renderSoon();
   });
+  // swap the broker in a row: photo, name and branch follow the new broker; the rank stays
+  $("people").querySelectorAll("select").forEach(sel => sel.onchange = () => {
+    const e = entries[Number(sel.dataset.i)], b = brokerById[sel.value], hit = boardById[sel.value];
+    if (hit) Object.assign(e, { id: hit.id, name: hit.name, sub: hit.sub, branch: hit.branch, value: hit.value });
+    else if (b) Object.assign(e, { id: b.id, name: b.display_name || b.full_name || "", sub: b.designation || b.branch_name || "", branch: b.branch_name || "" });
+    renderPeople(); render();
+  });
+}
+// every active broker, plus whoever is in the row now
+function brokerOptions(e) {
+  const list = brokers.filter(b => b.is_broker || String(b.id) === String(e.id));
+  const opt = (id, label, sel) => `<option value="${esc(id)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
+  const known = list.some(b => String(b.id) === String(e.id));
+  return (known ? "" : opt(e.id, e.name, true)) + list.map(b =>
+    opt(b.id, (b.display_name || b.full_name) + (b.branch_name ? " — " + b.branch_name : ""), String(b.id) === String(e.id))).join("");
 }
 
 /* ---------------- celebrations ---------------- */
@@ -345,7 +365,7 @@ function initControls() {
   };
   if (celebrations.length) { $("c-pick").value = String(celebrations[0].id); $("c-pick").onchange(); }
 
-  $("f-design").onchange = () => { syncBoxes(); renderPeople(); render(); };
+  $("f-design").onchange = () => { syncBoxes(true); renderPeople(); render(); };
   $("f-size").onchange = render;
   $("f-wordmark").onchange = render;
   $("f-board").onchange = () => { syncTitles(); loadBoard(); };
@@ -360,8 +380,12 @@ function syncTitles() {
   $("f-title").value = BOARDS[Number($("f-board").value)].title;
   $("f-sub").value = monthBounds($("f-month").value)[2];
 }
-function syncBoxes() {
+function syncBoxes(changed) {
   const d = $("f-design").value;
+  // the fit-to-rows size only exists for the ranking rows design
+  $("size-fit").disabled = d !== "rows";
+  if (d === "rows" && changed) $("f-size").value = "fit";
+  if (d !== "rows" && $("f-size").value === "fit") $("f-size").value = "square";
   $("box-board").style.display = d === "celebration" ? "none" : "block";
   $("box-celeb").style.display = d === "celebration" ? "block" : "none";
   $("box-rows").style.display = d === "rows" ? "grid" : "none";
@@ -445,12 +469,25 @@ function portrait(img, box, fade, name, initialsPx) {
   ctx.drawImage(scratch, Math.round(box.x + (box.w - dw) / 2), Math.round(box.y + box.h - dh));
 }
 
-function drawBackground() {
+function drawBackground(o = {}) {
   const bg = document.createElement("canvas"); bg.width = W; bg.height = H;
-  const b = bg.getContext("2d");
-  if (bgImg) {
-    const sc = Math.max(W / bgImg.width, H / bgImg.height), dw = bgImg.width * sc, dh = bgImg.height * sc;
-    b.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  const b = bg.getContext("2d"), img = o.img || bgImg;
+  if (o.rows) {
+    // ranking rows: slate base, skyline at 55%, slate fades at the top and bottom
+    b.fillStyle = "#1F343F"; b.fillRect(0, 0, W, H);
+    if (img) {
+      const sc = Math.max(W / img.width, H / img.height), dw = img.width * sc, dh = img.height * sc;
+      b.globalAlpha = 0.55; b.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh); b.globalAlpha = 1;
+    }
+    let g = b.createLinearGradient(0, 0.5535 * H, 0, 1.0331 * H);
+    g.addColorStop(0, "rgba(31,52,63,0)"); g.addColorStop(1, "rgba(31,52,63,0.8)");
+    b.fillStyle = g; b.fillRect(0, 0, W, H);
+    g = b.createLinearGradient(0, -0.0295 * H, 0, 0.3688 * H);
+    g.addColorStop(0, "rgba(31,52,63,0.88)"); g.addColorStop(1, "rgba(31,52,63,0)");
+    b.fillStyle = g; b.fillRect(0, 0, W, H);
+  } else if (img) {
+    const sc = Math.max(W / img.width, H / img.height), dw = img.width * sc, dh = img.height * sc;
+    b.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
   } else {
     const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#2a4553"); g.addColorStop(1, "#1F343F");
     b.fillStyle = g; b.fillRect(0, 0, W, H);
@@ -458,7 +495,7 @@ function drawBackground() {
   ctx.drawImage(bg, 0, 0);
   bgBlur = document.createElement("canvas"); bgBlur.width = W; bgBlur.height = H;
   const bb = bgBlur.getContext("2d");
-  if ("filter" in bb) { bb.filter = "blur(12px)"; bb.drawImage(bg, -24, -24, W + 48, H + 48); }
+  if ("filter" in bb) { bb.filter = `blur(${o.blur || 12}px)`; bb.drawImage(bg, -24, -24, W + 48, H + 48); }
   else { const t = document.createElement("canvas"); t.width = W / 16; t.height = H / 16; t.getContext("2d").drawImage(bg, 0, 0, t.width, t.height); bb.drawImage(t, 0, 0, W, H); }
 }
 
@@ -512,36 +549,98 @@ function drawPodium(r, top3) {
   }
 }
 
-// ranking rows inside a rectangle (name · photo · rank + value), one or two columns
-function drawRows(r, list) {
-  const n = list.length; if (!n) return;
-  const cols = (r.h / n >= 120 || n <= 3) ? 1 : 2, per = Math.ceil(n / cols), gx = 28;
-  const colW = Math.min((r.w - gx * (cols - 1)) / cols, 980);
-  const s = Math.min(r.h / per, colW * 0.32);
-  const x0 = r.x + (r.w - (colW * cols + gx * (cols - 1))) / 2, y0 = r.y + (r.h - s * per) / 2;
-  list.forEach((e, i) => {
-    const col = Math.floor(i / per), px = x0 + col * (colW + gx), slotY = y0 + (i % per) * s;
-    const ph = s * 0.74, py = slotY + s - ph - s * 0.04, u = Math.min(ph / 132, colW / 620);
-    glass(px, py, colW, ph, 4, "rgba(255,255,255,0.07)", "rgba(255,255,255,0.09)");
-    // photo
-    const pw = s * 1.05, pcx = px + colW * 0.535;
-    if (e.rImg) portrait(e.rImg, { x: pcx - pw / 2, y: slotY, w: pw, h: py + ph - slotY }, 0);
-    else txt(initials(e.name), pcx, py + ph / 2 + 16 * u, { size: 46 * u, color: SAND, align: "center" });
-    // name (first / rest on two lines) + branch
-    const parts = e.name.trim().split(/\s+/), two = parts.length > 1, ns = 31 * u, nx = px + colW * 0.045, maxN = colW * 0.33;
-    const lines = two ? [parts[0], parts.slice(1).join(" ")] : [e.name];
-    const blockH = lines.length * ns * 1.12 + (e.branch ? 15 * u * 1.9 : 0);
-    let ty = py + (ph - blockH) / 2 + ns * 0.86;
-    lines.forEach(l => { txt(l, nx, ty, { size: ns, max: maxN }); ty += ns * 1.12; });
-    if (e.branch) txt(e.branch, nx, ty - ns * 0.86 + 15 * u * 1.5, { fam: EPIC, size: 15 * u, alpha: 0.85, max: maxN });
-    // rank + value
-    const rcx = px + colW * 0.835, os = 64 * u, wo = ordWidth(e.rank, os);
-    if (e.value) {
-      ordinal(e.rank, rcx - wo / 2, py + ph * 0.50, os);
-      const vs = fitSize(e.value, SERIF, 25 * u, colW * 0.24, 600);
-      chip(e.value, rcx - chipW(e.value, vs) / 2, py + ph * 0.75, vs);
-    } else ordinal(e.rank, rcx - wo / 2, py + ph / 2 + os * 0.34, os);
+/* ---------------------------------------------------------------------
+   Ranking rows — the Figma "bh - Sales / Leasing Leaderboard" frame.
+   Drawn in the frame's own units (one column is 1092 wide, rows repeat
+   every 365) and scaled to the chosen size. "fit" is the frame itself:
+   1092 wide, as tall as the rows need.
+--------------------------------------------------------------------- */
+const RW = { colW: 1092, bandX: 62, bandW: 968, bandH: 294, pitch: 365, top: 227, bottom: 67, gap: 48 };
+function rowsLayout(m, size) {
+  const n = Math.max(m.list.length, 1);
+  const top = RW.top + (m.sub ? 46 : 0), foot = RW.bottom + (showWordmark ? 66 : 0);
+  const dims = (cols) => {
+    const per = Math.ceil(n / cols);
+    return { cols, per, top, uw: RW.colW + (cols - 1) * (RW.bandW + RW.gap), uh: top + per * RW.pitch - (RW.pitch - RW.bandH) + foot };
+  };
+  if (size === "fit" || !SIZES[size]) { const d = dims(1); return { ...d, W: d.uw, H: Math.round(d.uh), s: 1, ox: 0, oy: 0 }; }
+  const [w, h] = SIZES[size];
+  // fixed sizes: one or two columns, whichever lets the rows be larger
+  const best = (n >= 4 ? [1, 2] : [1]).map(dims).map(d => ({ ...d, s: Math.min(w / d.uw, h / d.uh) })).sort((a, b) => b.s - a.s)[0];
+  return { ...best, W: w, H: h, ox: (w - best.uw * best.s) / 2, oy: (h - best.uh * best.s) / 2 };
+}
+// frosted panel in frame units (the blurred background is in canvas pixels)
+function rowGlass(x, y, w, h, r, tint) {
+  ctx.save(); rr(x, y, w, h, r); ctx.clip();
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bgBlur, 0, 0); ctx.restore();
+  ctx.fillStyle = tint; ctx.fillRect(x, y, w, h); ctx.restore();
+}
+function wrapWords(s, fam, size, max) {
+  const out = []; let cur = "";
+  s.trim().split(/\s+/).filter(Boolean).forEach(w => {
+    const t = cur ? cur + " " + w : w;
+    if (cur && tw(t, fam, size) > max) { out.push(cur); cur = w; } else cur = t;
   });
+  if (cur) out.push(cur);
+  return out.length > 2 ? [out[0], out.slice(1).join(" ")] : out;
+}
+function rowRank(n, x, base, maxRight) {
+  const num = 158, suf = 95, wn = tw(String(n), SERIF, num), ws = tw(ordSuffix(n), SERIF, suf);
+  x = Math.min(x, maxRight - wn - ws);                       // keep "10th" inside the card
+  txt(String(n), x, base, { size: num });
+  txt(ordSuffix(n), x + wn, base - 20, { size: suf });
+}
+function rowChip(s, right, cy) {
+  const size = 40, w = Math.min(tw(s, EPIC, size, 500) + 44, 330), h = 75, x = right - w, y = cy - h / 2;
+  ctx.fillStyle = "rgba(31,52,63,0.04)"; rr(x, y, w, h, 2); ctx.fill();
+  const g = ctx.createLinearGradient(x, y, x + w, y + h);
+  g.addColorStop(0, "rgba(255,255,255,0.28)"); g.addColorStop(0.5, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(255,255,255,0.28)");
+  rr(x + 0.5, y + 0.5, w - 1, h - 1, 2); ctx.strokeStyle = g; ctx.lineWidth = 1; ctx.stroke();
+  txt(s, x + w / 2, cy + 11, { fam: EPIC, size, weight: 500, align: "center", max: w - 24 });
+}
+// diamond with initials, for a broker without a photo
+function rowNoPhoto(e, x, y) {
+  const cx = x + 231.5, cy = y + 290, r = 118;
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4);
+  const g = ctx.createLinearGradient(-r, -r, r, r);
+  g.addColorStop(0, "rgba(255,255,255,0.03)"); g.addColorStop(1, "rgba(255,255,255,0.14)");
+  ctx.fillStyle = g; rr(-r, -r, 2 * r, 2 * r, 14); ctx.fill(); ctx.restore();
+  txt(initials(e.name), cx, cy + 28, { size: 84, color: SAND, align: "center" });
+}
+function designRows(m, L) {
+  ctx.setTransform(L.s, 0, 0, L.s, L.ox, L.oy);
+  const tsize = fitSize(m.title, SERIF, 70, L.uw - 2 * RW.bandX);
+  txt(m.title, L.uw / 2, 127, { size: tsize, color: SAND, align: "center" });
+  if (m.sub) txt(m.sub.toUpperCase(), L.uw / 2, 176, { fam: EPIC, size: 22, color: SAND, align: "center", ls: 3, alpha: 0.9 });
+  const slot = (i) => ({ x: Math.floor(i / L.per) * (RW.bandW + RW.gap), y: L.top + (i % L.per) * RW.pitch });
+  if (!m.list.length) txt("No results for this board and month", L.uw / 2, L.top + 150, { fam: EPIC, size: 30, align: "center", alpha: 0.8 });
+  // cards first, then everything that sits on them
+  m.list.forEach((e, i) => {
+    const { x, y } = slot(i);
+    rowGlass(x + RW.bandX, y, RW.bandW, RW.bandH, 9, "rgba(255,255,255,0.03)");
+    rr(x + RW.bandX + 0.5, y + 0.5, RW.bandW - 1, RW.bandH - 1, 9); ctx.strokeStyle = "rgba(255,255,255,0.09)"; ctx.lineWidth = 1; ctx.stroke();
+  });
+  m.list.forEach((e, i) => {
+    const { x, y } = slot(i);
+    // diamond portrait: 463 square, head rising above the card, alternating right / left
+    const px = x + ((i % L.per) % 2 ? 289 : 372), py = y - 146, img = e.rImg || e.pImg;
+    if (img) {
+      const sc = Math.min(463 / img.width, 463 / img.height), dw = img.width * sc, dh = img.height * sc;
+      ctx.drawImage(img, px + (463 - dw) / 2, py + 463 - dh, dw, dh);
+    } else rowNoPhoto(e, px, py);
+    rowRank(e.rank, x + 775, y + 178, x + 1012);
+    if (e.value) rowChip(e.value, x + 990, y + 211.5);
+    // name (wraps to two lines) + branch, centred on the card
+    let ns = 50, lines = wrapWords(e.name, SERIF, ns, 332);
+    const widest = Math.max(...lines.map(l => tw(l, SERIF, ns)), 1);
+    if (widest > 332) ns = Math.max(30, ns * 332 / widest);
+    const lh = ns * 1.2, blockH = lines.length * lh + (e.branch ? 15 + 29 : 0);
+    let ty = y + (RW.bandH - blockH) / 2;
+    lines.forEach(l => { txt(l, x + 124, ty + lh * 0.5 + ns * 0.37, { size: ns }); ty += lh; });
+    if (e.branch) txt(e.branch, x + 124, ty + 15 + 21, { fam: EPIC, size: 24, max: 332 });
+  });
+  if (showWordmark) txt("betterhomes", L.uw / 2, L.uh - 44, { size: 38, align: "center", alpha: 0.92 });
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 function emptyNote() { txt("No results for this board and month", W / 2, H / 2, { fam: EPIC, size: 30, align: "center", alpha: 0.8 }); }
 
@@ -550,12 +649,6 @@ function designPodium(m) {
   const y = header(m.title, m.sub, W > H ? 118 : 112);
   if (!m.list.length) return emptyNote();
   drawPodium({ x: M, y, w: W - 2 * M, h: contentBottom() - y }, m.list.slice(0, 3));
-  wordmark(W / 2, H - 36);
-}
-function designRows(m) {
-  const y = header(m.title, m.sub, W > H ? 118 : 112);
-  if (!m.list.length) return emptyNote();
-  drawRows({ x: M, y: y + 6, w: W - 2 * M, h: contentBottom() - y - 6 }, m.list);
   wordmark(W / 2, H - 36);
 }
 function designScene(m) {
@@ -680,17 +773,25 @@ async function render() {
   if (design === "celebration") { model = celebModel(); people = model.people; }
   else {
     const [a, b] = visibleRange();
-    people = entries.slice(a, b).map(e => ({ ...e, name: e.name.trim(), value: e.value.trim() }));
+    people = entries.slice(a, b).map(e => ({ ...e, rank: Math.max(1, parseInt(e.rank, 10) || e.pos + 1), name: e.name.trim(), value: e.value.trim() }));
     model = { title: $("f-title").value.trim() || " ", sub: $("f-sub").value.trim(), list: people };
   }
   await Promise.all(people.map(async (p) => {
     [p.pImg, p.rImg] = await Promise.all([loadImg(photoFor(p.id, "podium")), loadImg(photoFor(p.id, "row"))]);
   }));
   if (seq !== renderSeq) return;
-  [W, H] = SIZES[size]; cv.width = W; cv.height = H; ctx = cv.getContext("2d");
   showWordmark = $("f-wordmark").checked;
+  if (design === "rows") {
+    const L = rowsLayout(model, size);
+    [W, H] = [L.W, L.H]; cv.width = W; cv.height = H; ctx = cv.getContext("2d");
+    drawBackground({ rows: true, img: bgRows, blur: 16.5 * L.s });
+    designRows(model, L);
+    $("status").textContent = `${W} × ${H} px`;
+    return;
+  }
+  [W, H] = SIZES[size] || SIZES.square; cv.width = W; cv.height = H; ctx = cv.getContext("2d");
   drawBackground();
-  ({ podium: designPodium, rows: designRows, scene: designScene, celebration: designCelebration })[design](model);
+  ({ podium: designPodium, scene: designScene, celebration: designCelebration })[design](model);
   $("status").textContent = `${W} × ${H} px`;
 }
 
