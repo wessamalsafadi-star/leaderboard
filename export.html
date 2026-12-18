@@ -146,7 +146,8 @@ const SUPABASE_URL = "https://xbjzvtnpbyadolkexsvq.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhianp2dG5wYnlhZG9sa2V4c3ZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5MjMyNjksImV4cCI6MjEwNDQ5OTI2OX0.ieFmzlAuRcNyJdtIo44zj1p0ksyEDMcZ5GsLJxovGJw";
 const STORAGE_BUCKET = "media";
 const BG_IMAGE = "assets/bg-hero.jpg";       // same background as the screens
-const BG_ROWS = "assets/bg-leaderboard.jpg"; // skyline behind the ranking rows design
+const BG_ROWS = "assets/bg-leaderboard.jpg"; // skyline behind the ranking rows design — sales boards
+const BG_ROWS_LEASING = "assets/bg-leaderboard-leasing.jpg"; // same, for the leasing boards
 const TZ = "+04:00";                         // Asia/Dubai — month boundaries
 // same boards as the screens (index.html CONFIG.SCENES)
 const BOARDS = [
@@ -219,8 +220,15 @@ function loadImg(url, cors = true) {
     im.src = url;
   });
 }
-let bgImg = null, bgRows = null;
-async function loadBackground() { [bgImg, bgRows] = await Promise.all([loadImg(BG_IMAGE, false), loadImg(BG_ROWS, false)]); }
+let bgImg = null, bgRows = null, bgRowsLeasing = null;
+async function loadBackground() {
+  [bgImg, bgRows, bgRowsLeasing] = await Promise.all([loadImg(BG_IMAGE, false), loadImg(BG_ROWS, false), loadImg(BG_ROWS_LEASING, false)]);
+}
+// ranking rows background: leasing boards get the leasing skyline, everything else the sales one
+function rowsBackground() {
+  const board = BOARDS[Number($("f-board").value)];
+  return (board && board.deal_type === "Rent" && bgRowsLeasing) || bgRows;
+}
 
 /* ---------------- brokers + photos ---------------- */
 let brokers = [], brokerById = {}, mediaByBroker = {};
@@ -584,11 +592,18 @@ function wrapWords(s, fam, size, max) {
   if (cur) out.push(cur);
   return out.length > 2 ? [out[0], out.slice(1).join(" ")] : out;
 }
+// height of a glyph above its baseline, from the font itself
+function inkTop(ch, size) {
+  ctx.font = font(SERIF, size);
+  const h = ctx.measureText(ch).actualBoundingBoxAscent;
+  return h > 0 ? h : size * 0.7;
+}
 function rowRank(n, x, base, maxRight) {
   const num = 158, suf = 95, wn = tw(String(n), SERIF, num), ws = tw(ordSuffix(n), SERIF, suf);
   x = Math.min(x, maxRight - wn - ws);                       // keep "10th" inside the card
   txt(String(n), x, base, { size: num });
-  txt(ordSuffix(n), x + wn, base - 20, { size: suf });
+  // superscript suffix: its top lines up with the top of the number (same baseline for st / nd / rd / th)
+  txt(ordSuffix(n), x + wn, base - Math.max(20, inkTop("1", num) - inkTop("d", suf)), { size: suf });
 }
 function rowChip(s, right, cy) {
   const size = 40, w = Math.min(tw(s, EPIC, size, 500) + 44, 330), h = 75, x = right - w, y = cy - h / 2;
@@ -784,7 +799,7 @@ async function render() {
   if (design === "rows") {
     const L = rowsLayout(model, size);
     [W, H] = [L.W, L.H]; cv.width = W; cv.height = H; ctx = cv.getContext("2d");
-    drawBackground({ rows: true, img: bgRows, blur: 16.5 * L.s });
+    drawBackground({ rows: true, img: rowsBackground(), blur: 16.5 * L.s });
     designRows(model, L);
     $("status").textContent = `${W} × ${H} px`;
     return;
